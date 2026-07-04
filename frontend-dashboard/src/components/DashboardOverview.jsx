@@ -22,10 +22,12 @@ const DashboardOverview = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const statsRes = await axios.get('http://localhost:5000/api/stats');
+        const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+        
+        const statsRes = await axios.get(`${API_BASE_URL}/api/stats`);
         setStats(statsRes.data);
 
-        const distRes = await axios.get('http://localhost:5000/api/threat-distribution');
+        const distRes = await axios.get(`${API_BASE_URL}/api/threat-distribution`);
         setThreatData(distRes.data.length > 0 ? distRes.data : [{ name: 'Safe (No Threats)', value: 1, color: '#10b981' }]);
       } catch (error) {
         console.error('Error fetching data:', error);
