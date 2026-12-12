@@ -1,4 +1,5 @@
 const { getDB } = require('../config/db');
+const { isDemoMode, maskIp } = require('../demo/demoMode');
 
 const THREAT_META = {
     SQL_INJECTION: { label: 'SQL Injection', color: '#ef4444' },
@@ -23,6 +24,11 @@ async function saveLog(threat) {
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [threat.ip_address, threat.threat_type, threat.rule_id, threat.source, threat.payload, threat.request_path, threat.user_agent]
     );
+    // Optional cap so a public demo cannot fill the disk (MAX_LOG_ROWS, 0 = unlimited).
+    const maxRows = Number.parseInt(process.env.MAX_LOG_ROWS || '0', 10);
+    if (maxRows > 0) {
+        await db.run('DELETE FROM waf_logs WHERE id <= (SELECT MAX(id) FROM waf_logs) - ?', [maxRows]);
+    }
 }
 
 async function incrementTotalRequests() {
@@ -49,6 +55,7 @@ async function getStats(req, res, next) {
             windowHours: hours,
             blockRate: totalRequests > 0 ? blockedThreats / totalRequests : 0,
             systemStatus: 'Active',
+            demoMode: isDemoMode(),
         });
     } catch (error) {
         next(error);
@@ -91,7 +98,13 @@ async function getRecentLogs(req, res, next) {
             [limit]
         );
         // SQLite CURRENT_TIMESTAMP is UTC without a zone marker; make it explicit for clients.
-        res.json(rows.map((r) => ({ ...r, created_at: `${r.created_at.replace(' ', 'T')}Z` })));
+        // In demo mode visitors see each other's attacks, so only part of each IP is shown.
+        const demo = isDemoMode();
+        res.json(rows.map((r) => ({
+            ...r,
+            ip_address: demo ? maskIp(r.ip_address) : r.ip_address,
+            created_at: `${r.created_at.replace(' ', 'T')}Z`,
+        })));
     } catch (error) {
         next(error);
     }

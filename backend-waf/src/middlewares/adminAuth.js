@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { isDemoMode } = require('../demo/demoMode');
 
 function safeEqual(a, b) {
     const bufA = Buffer.from(a);
@@ -10,8 +11,10 @@ function safeEqual(a, b) {
  * Protects dashboard endpoints with a shared token (ADMIN_API_TOKEN).
  * Clients send it as `Authorization: Bearer <token>`.
  * If no token is configured the endpoints stay open, which is only meant for local development.
+ * In public demo mode (DEMO_MODE=1) the read-only dashboard is open to everyone.
  */
 function adminAuth(req, res, next) {
+    if (isDemoMode()) return next();
     const expected = process.env.ADMIN_API_TOKEN;
     if (!expected) return next();
 

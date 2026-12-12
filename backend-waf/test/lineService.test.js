@@ -51,6 +51,19 @@ describe('LINE Messaging API alerts', () => {
         assert.equal(fetchMock.mock.callCount(), 2);
     });
 
+    test('stops after LINE_DAILY_LIMIT alerts in a day', async () => {
+        process.env.LINE_DAILY_LIMIT = '2';
+        const fetchMock = mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 200 }));
+        try {
+            await sendThreatAlert({ ...threat, ip_address: '203.0.113.1' });
+            await sendThreatAlert({ ...threat, ip_address: '203.0.113.2' });
+            assert.deepEqual(await sendThreatAlert({ ...threat, ip_address: '203.0.113.3' }), { sent: false, reason: 'daily_limit' });
+            assert.equal(fetchMock.mock.callCount(), 2);
+        } finally {
+            delete process.env.LINE_DAILY_LIMIT;
+        }
+    });
+
     test('throws on LINE API errors so the caller can log them', async () => {
         mock.method(globalThis, 'fetch', async () => new Response('{"message":"Authentication failed"}', { status: 401 }));
         await assert.rejects(sendThreatAlert(threat), /401/);
