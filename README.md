@@ -36,7 +36,7 @@ frontend-dashboard/            React + Vite + Tailwind + Recharts
 ```
 
 ## 🚀 วิธีรันในเครื่อง
-ต้องใช้ Node.js 20 ขึ้นไป
+ต้องใช้ Node.js 22.13 ขึ้นไป (ใช้ SQLite ที่มากับ Node ในตัว ไม่ต้องติดตั้ง native module)
 
 ### 1. Backend
 ```bash
