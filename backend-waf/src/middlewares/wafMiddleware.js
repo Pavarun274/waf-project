@@ -1,56 +1,58 @@
-const { sendLineNotify } = require('../services/lineService');
+const { inspectValue, inspectString } = require('../waf/detector');
 const { saveLog } = require('../controllers/logController');
+const { sendThreatAlert } = require('../services/lineService');
 
-const SQLI_REGEX = /(?:\b(?:SELECT|UNION|UPDATE|DELETE|INSERT|DROP)\b)|(?:\bOR\b\s+\d+=\d+)|(?:--)/i;
-const XSS_REGEX = /(?:<script.*?>)|(?:javascript:)|(?:alert\s*\()/i;
+// Headers that commonly carry injected payloads (logged, reflected or parsed by apps).
+const INSPECTED_HEADERS = ['user-agent', 'referer', 'x-forwarded-for', 'x-forwarded-host', 'cookie'];
+const MAX_STORED_PAYLOAD = 1000;
 
-const detectThreat = (data) => {
-    if (typeof data === 'string') {
-        if (SQLI_REGEX.test(data)) return { type: 'SQL_INJECTION', payload: data };
-        if (XSS_REGEX.test(data)) return { type: 'XSS', payload: data };
-    } 
-    else if (typeof data === 'object' && data !== null) {
-        for (let key in data) {
-            const threat = detectThreat(data[key]);
-            if (threat) return threat;
-        }
+function findThreat(req) {
+    const sources = [
+        ['path', () => inspectString(req.path)],
+        ['query', () => inspectValue(req.query)],
+        ['body', () => inspectValue(req.body)],
+        ...INSPECTED_HEADERS.map((h) => [`header:${h}`, () => inspectString(req.get(h))]),
+    ];
+    for (const [source, check] of sources) {
+        const threat = check();
+        if (threat) return { ...threat, source };
     }
     return null;
-};
+}
 
-const wafMiddleware = (req, res, next) => {
-    const incomingData = [req.query, req.params, req.body];
+/**
+ * Global WAF middleware. Inspects the path, query string, body and selected headers.
+ * Note: route params (req.params) are not populated yet at this stage, so the
+ * raw path is inspected instead.
+ */
+function wafMiddleware(req, res, next) {
+    const threat = findThreat(req);
+    if (!threat) return next();
 
-    for (let data of incomingData) {
-        const threat = detectThreat(data);
-        
-        if (threat) {
-            const threatData = {
-                ip_address: req.ip || req.connection.remoteAddress,
-                threat_type: threat.type,
-                payload: threat.payload,
-                request_path: req.originalUrl,
-                user_agent: req.get('User-Agent')
-            };
+    const threatData = {
+        ip_address: req.ip || req.socket?.remoteAddress || 'unknown',
+        threat_type: threat.type,
+        rule_id: threat.ruleId,
+        source: threat.source,
+        payload: threat.payload.slice(0, MAX_STORED_PAYLOAD),
+        request_path: req.originalUrl.slice(0, MAX_STORED_PAYLOAD),
+        user_agent: (req.get('user-agent') || '').slice(0, 300),
+    };
 
-            console.log('\n🚨 [WAF ALERT] ตรวจพบการโจมตี!');
-            console.log(threatData);
-
-            // บันทึกลงฐานข้อมูล SQLite
-            saveLog(threatData);
-            
-            // ส่งแจ้งเตือน LINE
-            sendLineNotify(threatData);
-
-            return res.status(403).json({
-                success: false,
-                error: 'Forbidden',
-                message: 'WAF Blocked: Malicious request detected.'
-            });
-        }
+    if (process.env.NODE_ENV !== 'test') {
+        console.warn(`🚨 [WAF] blocked ${threatData.threat_type} (${threatData.rule_id}) from ${threatData.ip_address} via ${threatData.source}`);
     }
 
-    next();
-};
+    // Logging and alerting must never break or slow down the response.
+    saveLog(threatData).catch((err) => console.error('❌ Failed to save WAF log:', err.message));
+    sendThreatAlert(threatData).catch((err) => console.error('❌ Failed to send LINE alert:', err.message));
+
+    return res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'WAF Blocked: Malicious request detected.',
+    });
+}
 
 module.exports = wafMiddleware;
+module.exports.findThreat = findThreat;

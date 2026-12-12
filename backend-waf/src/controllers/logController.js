@@ -1,79 +1,100 @@
 const { getDB } = require('../config/db');
 
-const saveLog = async (threatData) => {
+const THREAT_META = {
+    SQL_INJECTION: { label: 'SQL Injection', color: '#ef4444' },
+    XSS: { label: 'XSS', color: '#f59e0b' },
+    PATH_TRAVERSAL: { label: 'Path Traversal', color: '#a855f7' },
+};
+
+const DEFAULT_WINDOW_HOURS = 24;
+const MAX_WINDOW_HOURS = 24 * 365;
+
+/** Parse ?hours= (1..8760). Falls back to 24. */
+function parseHours(value) {
+    const hours = Number.parseInt(value, 10);
+    if (!Number.isFinite(hours) || hours < 1) return DEFAULT_WINDOW_HOURS;
+    return Math.min(hours, MAX_WINDOW_HOURS);
+}
+
+async function saveLog(threat) {
+    const db = await getDB();
+    await db.run(
+        `INSERT INTO waf_logs (ip_address, threat_type, rule_id, source, payload, request_path, user_agent)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [threat.ip_address, threat.threat_type, threat.rule_id, threat.source, threat.payload, threat.request_path, threat.user_agent]
+    );
+}
+
+async function incrementTotalRequests() {
+    const db = await getDB();
+    await db.run('UPDATE system_stats SET total_requests = total_requests + 1 WHERE id = 1');
+}
+
+async function getStats(req, res, next) {
     try {
         const db = await getDB();
-        await db.run(
-            `INSERT INTO waf_logs (ip_address, threat_type, payload, request_path, user_agent) 
-             VALUES (?, ?, ?, ?, ?)`,
-            [
-                threatData.ip_address,
-                threatData.threat_type,
-                threatData.payload,
-                threatData.request_path,
-                threatData.user_agent
-            ]
+        const hours = parseHours(req.query.hours);
+
+        const { total_requests: totalRequests = 0 } = (await db.get('SELECT total_requests FROM system_stats WHERE id = 1')) || {};
+        const { count: blockedThreats } = await db.get('SELECT COUNT(*) AS count FROM waf_logs');
+        const { count: blockedInWindow } = await db.get(
+            `SELECT COUNT(*) AS count FROM waf_logs WHERE created_at >= datetime('now', ?)`,
+            [`-${hours} hours`]
         );
-    } catch (error) {
-        console.error('❌ Error saving log to DB:', error.message);
-    }
-};
-
-const incrementTotalRequests = async () => {
-    try {
-        const db = await getDB();
-        await db.run('UPDATE system_stats SET total_requests = total_requests + 1 WHERE id = 1');
-    } catch (error) {
-        console.error('❌ Error updating total requests:', error.message);
-    }
-};
-
-const getStats = async (req, res) => {
-    try {
-        const db = await getDB();
-        
-        const stats = await db.get('SELECT total_requests FROM system_stats WHERE id = 1');
-        const totalRequests = stats ? stats.total_requests : 0;
-
-        const blocked = await db.get('SELECT COUNT(*) as count FROM waf_logs');
-        const blockedThreats = blocked ? blocked.count : 0;
 
         res.json({
             totalRequests,
             blockedThreats,
-            systemStatus: "Active & Safe"
+            blockedInWindow,
+            windowHours: hours,
+            blockRate: totalRequests > 0 ? blockedThreats / totalRequests : 0,
+            systemStatus: 'Active',
         });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        next(error);
     }
-};
+}
 
-const getThreatDistribution = async (req, res) => {
+async function getThreatDistribution(req, res, next) {
     try {
         const db = await getDB();
-        
-        const rows = await db.all(`
-            SELECT threat_type as name, COUNT(*) as value
-            FROM waf_logs
-            GROUP BY threat_type
-        `);
+        const hours = parseHours(req.query.hours);
+        const rows = await db.all(
+            `SELECT threat_type, COUNT(*) AS value
+             FROM waf_logs
+             WHERE created_at >= datetime('now', ?)
+             GROUP BY threat_type
+             ORDER BY value DESC`,
+            [`-${hours} hours`]
+        );
 
-        const colorMap = {
-            'SQL_INJECTION': '#ef4444', 
-            'XSS': '#f59e0b', 
-            'RATE_LIMIT': '#3b82f6', 
-        };
-
-        const formattedData = rows.map(r => ({
-            name: r.name === 'SQL_INJECTION' ? 'SQL Injection' : (r.name === 'XSS' ? 'XSS' : r.name),
-            value: r.value,
-            color: colorMap[r.name] || '#6b7280'
-        }));
-
-        res.json(formattedData);
+        res.json(
+            rows.map((r) => ({
+                type: r.threat_type,
+                name: THREAT_META[r.threat_type]?.label || r.threat_type,
+                value: r.value,
+                color: THREAT_META[r.threat_type]?.color || '#6b7280',
+            }))
+        );
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        next(error);
     }
-};
+}
 
-module.exports = { saveLog, incrementTotalRequests, getStats, getThreatDistribution };
+async function getRecentLogs(req, res, next) {
+    try {
+        const db = await getDB();
+        const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 20, 1), 100);
+        const rows = await db.all(
+            `SELECT id, created_at, ip_address, threat_type, rule_id, source, payload, request_path
+             FROM waf_logs ORDER BY id DESC LIMIT ?`,
+            [limit]
+        );
+        // SQLite CURRENT_TIMESTAMP is UTC without a zone marker; make it explicit for clients.
+        res.json(rows.map((r) => ({ ...r, created_at: `${r.created_at.replace(' ', 'T')}Z` })));
+    } catch (error) {
+        next(error);
+    }
+}
+
+module.exports = { saveLog, incrementTotalRequests, getStats, getThreatDistribution, getRecentLogs, parseHours };
