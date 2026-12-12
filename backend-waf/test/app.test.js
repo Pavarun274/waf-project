@@ -3,6 +3,8 @@ process.env.DB_PATH = ':memory:';
 delete process.env.ADMIN_API_TOKEN;
 delete process.env.LINE_CHANNEL_ACCESS_TOKEN;
 delete process.env.LINE_TO;
+delete process.env.DEMO_MODE;
+process.env.SERVE_DASHBOARD = '0';
 
 const { test, describe, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

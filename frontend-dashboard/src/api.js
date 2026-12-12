@@ -1,6 +1,9 @@
 import axios from 'axios';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// VITE_API_URL points the dashboard at a backend on another domain (e.g. frontend on Vercel).
+// Without it: localhost:5000 in development, and the same site in a production build
+// (the backend serves the built dashboard itself).
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:5000' : '');
 const TOKEN_KEY = 'waf-admin-token';
 
 // The admin token is typed in by the user and kept for this browser tab only.
@@ -24,4 +27,14 @@ export async function fetchDashboard(hours) {
     client.get('/logs', { params: { limit: 10 } }),
   ]);
   return { stats: stats.data, distribution: distribution.data, logs: logs.data };
+}
+
+// Sends a request to the WAF-protected test route. 403 means the WAF blocked it.
+export async function sendTestRequest(params) {
+  const res = await axios.get(`${API_BASE_URL}/api/test`, {
+    params,
+    timeout: 10000,
+    validateStatus: () => true,
+  });
+  return { status: res.status, blocked: res.status === 403 };
 }

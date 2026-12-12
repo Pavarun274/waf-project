@@ -1,0 +1,38 @@
+# Render Blueprint: deploys the WAF and its dashboard as ONE free web service.
+# Render dashboard -> New -> Blueprint -> pick this repository.
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Free tier notes:
+# - The service sleeps after ~15 minutes without traffic; the next visit takes about a minute to wake it.
+# - The disk is temporary: the SQLite log is wiped on every restart or deploy.
+#   DEMO_MODE refills an empty database with sample attacks, so the dashboard is never empty.
+services:
+  - type: web
+    name: waf-dashboard
+    runtime: node
+    plan: free
+    buildCommand: cd frontend-dashboard && npm ci && npm run build && cd ../backend-waf && npm ci --omit=dev
+    startCommand: cd backend-waf && npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DEMO_MODE
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: MAX_LOG_ROWS
+        value: "5000"
+      # Not used while DEMO_MODE=1 (the dashboard is public), but ready if you turn demo mode off.
+      - key: ADMIN_API_TOKEN
+        generateValue: true
+      # LINE alerts (optional). Render asks for these when you create the Blueprint; leave empty to skip.
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      - key: LINE_TO
+        sync: false
+      - key: LINE_ALERT_COOLDOWN_SEC
+        value: "300"
+      # The LINE free plan in Thailand has a monthly message quota; 10/day keeps the demo inside it.
+      - key: LINE_DAILY_LIMIT
+        value: "10"

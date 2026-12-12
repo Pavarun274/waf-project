@@ -2,6 +2,8 @@
 
 โปรเจกต์ส่วนตัว (personal project) ระบบ Web Application Firewall แบบ middleware สำหรับ **Node.js / Express** ที่ตรวจจับและบล็อกคำขอที่เป็นอันตราย พร้อม Dashboard แสดงสถิติแบบ real-time ด้วย **React**
 
+**🔗 Live demo:** _ใส่ลิงก์ Render ที่นี่หลัง deploy_ (แพลนฟรี ถ้าเว็บหลับอยู่ต้องรอโหลด ~1 นาที)
+
 ![Dashboard](docs/dashboard.png)
 
 ## ✨ ความสามารถ
@@ -16,7 +18,7 @@
 - **บันทึก log ลง SQLite** (ประเภท, rule, แหล่งที่เจอ, IP, payload)
 - **Dashboard API ป้องกันด้วย token** (`ADMIN_API_TOKEN`) และจำกัด CORS ตาม origin ที่กำหนด
 - **Dashboard**: จำนวนคำขอทั้งหมด, จำนวนที่บล็อก, สัดส่วนการโจมตีใน 24 ชั่วโมงล่าสุด, insight ที่คำนวณจากข้อมูลจริง และตารางคำขอที่ถูกบล็อกล่าสุด
-- **มีเทสต์อัตโนมัติ** (78 เคส) และ CI บน GitHub Actions
+- **มีเทสต์อัตโนมัติ** (89 เคส) และ CI บน GitHub Actions
 
 ## 📁 โครงสร้างโปรเจกต์
 ```
@@ -70,6 +72,9 @@ cd frontend-dashboard && npm run lint && npm run build
 | `LINE_TO` | User ID หรือ Group ID ที่จะรับแจ้งเตือน |
 | `LINE_ALERT_COOLDOWN_SEC` | เวลาขั้นต่ำระหว่างแจ้งเตือนซ้ำของ IP + ประเภทเดียวกัน (ค่าเริ่มต้น 60) |
 | `DB_PATH` | ตำแหน่งไฟล์ SQLite (ค่าเริ่มต้น `backend-waf/database.sqlite`) |
+| `DEMO_MODE` | `1` = เดโมสาธารณะ: dashboard ไม่ต้องใช้ token, ซ่อน IP บางส่วน, เติมข้อมูลตัวอย่าง |
+| `MAX_LOG_ROWS` | เก็บ log ไม่เกินจำนวนนี้ (0 = ไม่จำกัด) |
+| `LINE_DAILY_LIMIT` | แจ้งเตือน LINE ได้ไม่เกินกี่ครั้งต่อวัน (0 = ไม่จำกัด) |
 
 ### ตั้งค่า LINE Messaging API
 > LINE Notify ปิดให้บริการไปแล้วเมื่อ 31 มีนาคม 2025 โปรเจกต์นี้จึงใช้ Messaging API แทน
@@ -96,6 +101,7 @@ curl -A "' UNION SELECT password FROM users--" localhost:5000/api/status  # 403 
 | GET | `/api/dashboard/stats?hours=24` | สถิติรวม (ต้องมี token) |
 | GET | `/api/dashboard/threat-distribution?hours=24` | จำนวนการโจมตีแยกตามประเภทในช่วงเวลา |
 | GET | `/api/dashboard/logs?limit=20` | log คำขอที่ถูกบล็อกล่าสุด |
+| GET | `/healthz` | health check (ไม่ผ่านการนับสถิติ) |
 
 ## ⚠️ ข้อจำกัดที่รู้อยู่
 WAF แบบ rule/regex เป็นการป้องกันแบบ blacklist ซึ่งต้องแลกกันระหว่าง false positive กับการหลบเลี่ยงเสมอ จึงควรใช้เป็น **ชั้นป้องกันเสริม** ไม่ใช่ตัวป้องกันหลัก การป้องกันจริงในแอปยังต้องใช้ parameterized query, output encoding และ Content Security Policy
@@ -105,6 +111,17 @@ WAF แบบ rule/regex เป็นการป้องกันแบบ bla
 - นับสถิติด้วย SQLite ไฟล์เดียว เหมาะกับ instance เดียว ไม่ได้ออกแบบสำหรับหลาย instance
 - ถ้าต้องการระดับ production ควรดู [OWASP Core Rule Set](https://coreruleset.org/) ที่ใช้กับ ModSecurity / Coraza
 
-## ☁️ Deploy
-- **Backend**: Render หรือ Railway (ต้องมี disk ที่เขียนไฟล์ SQLite ได้) ตั้ง `ADMIN_API_TOKEN`, `CORS_ORIGINS` (URL ของ frontend) และ `TRUST_PROXY=1`
-- **Frontend**: Vercel หรือ Netlify ตั้ง `VITE_API_URL` ให้ชี้ไปที่ URL ของ backend
+## ☁️ Deploy (ฟรีบน Render)
+ไฟล์ `render.yaml` deploy ทั้ง WAF และ dashboard เป็น web service เดียว (backend เสิร์ฟไฟล์ที่ build จาก `frontend-dashboard/dist`) ไม่ต้องตั้ง CORS
+คู่มือทีละขั้น (ภาษาไทย รวมการขอ LINE token): [docs/DEPLOY.th.md](docs/DEPLOY.th.md)
+
+**โหมดเดโมสาธารณะ** (`DEMO_MODE=1`, เปิดไว้ใน `render.yaml`)
+- เปิด dashboard ได้โดยไม่ต้องใช้ token (อ่านอย่างเดียว) และมีกล่อง **Try an attack** ให้ผู้เข้าชมลองยิง payload
+- ซ่อน IP ของผู้เข้าชมบางส่วน (`203.0.x.x`) เพราะทุกคนเห็น log เดียวกัน
+- ดิสก์ของแพลนฟรีเป็นแบบชั่วคราว ถ้าฐานข้อมูลว่าง (หลังรีสตาร์ท) จะเติมการโจมตีตัวอย่างให้ (IP จากช่วงสำหรับเอกสาร RFC 5737)
+- `MAX_LOG_ROWS` จำกัดจำนวน log และ `LINE_DAILY_LIMIT` จำกัดแจ้งเตือนต่อวัน กันคนยิงรัว ๆ
+- ห้ามเปิดโหมดนี้กับเซิร์ฟเวอร์ที่ป้องกันข้อมูลจริง
+
+ตัวแปรเพิ่มเติม: `DEMO_MODE`, `MAX_LOG_ROWS`, `LINE_DAILY_LIMIT`, `SERVE_DASHBOARD=0` (ปิดการเสิร์ฟ dashboard), `DASHBOARD_DIR` (ตำแหน่งไฟล์ build) และมี `/healthz` สำหรับ health check (ไม่นับเป็น traffic)
+
+**ถ้าอยากแยก frontend ไป Vercel/Netlify:** ตั้ง Root Directory เป็น `frontend-dashboard`, ตั้ง `VITE_API_URL` เป็น URL ของ backend และตั้ง `CORS_ORIGINS` ของ backend เป็น URL ของ frontend

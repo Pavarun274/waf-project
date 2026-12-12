@@ -15,6 +15,20 @@ function cooldownMs() {
     return Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : 60_000;
 }
 
+// Optional daily cap (LINE_DAILY_LIMIT, 0 = unlimited) so a public demo cannot use up
+// the LINE free message quota. The day is counted in Bangkok time.
+let daily = { day: '', count: 0 };
+
+function underDailyLimit(now = new Date()) {
+    const limit = Number.parseInt(process.env.LINE_DAILY_LIMIT || '0', 10);
+    if (!Number.isFinite(limit) || limit <= 0) return true;
+    const day = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    if (daily.day !== day) daily = { day, count: 0 };
+    if (daily.count >= limit) return false;
+    daily.count += 1;
+    return true;
+}
+
 function isConfigured() {
     return Boolean(process.env.LINE_CHANNEL_ACCESS_TOKEN && process.env.LINE_TO);
 }
@@ -47,6 +61,7 @@ function shouldSend(threat, now = Date.now()) {
 async function sendThreatAlert(threat) {
     if (!isConfigured()) return { sent: false, reason: 'not_configured' };
     if (!shouldSend(threat)) return { sent: false, reason: 'cooldown' };
+    if (!underDailyLimit()) return { sent: false, reason: 'daily_limit' };
 
     const response = await fetch(LINE_PUSH_URL, {
         method: 'POST',
@@ -70,6 +85,7 @@ async function sendThreatAlert(threat) {
 
 function resetAlertCooldowns() {
     lastSent.clear();
+    daily = { day: '', count: 0 };
 }
 
 module.exports = { sendThreatAlert, buildAlertText, isConfigured, resetAlertCooldowns };

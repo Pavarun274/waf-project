@@ -4,6 +4,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recha
 import { fetchDashboard, getToken, setToken, clearToken } from '../api';
 import TokenPrompt from './TokenPrompt';
 import RecentLogs from './RecentLogs';
+import AttackLab from './AttackLab';
 
 const WINDOW_HOURS = 24;
 const REFRESH_MS = 3000;
@@ -99,6 +100,13 @@ const DashboardOverview = () => {
           )}
         </div>
 
+        {stats?.demoMode && (
+          <div className="mb-6 rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
+            Public demo: the dashboard is read-only, IP addresses are partly hidden, and data resets when the server restarts.
+            Use <strong>Try an attack</strong> below to see the WAF block a request.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <StatCard
             title="Total Requests"
@@ -181,6 +189,8 @@ const DashboardOverview = () => {
             </ul>
           </div>
         </div>
+
+        <AttackLab onSent={() => setTimeout(load, 300)} />
 
         <RecentLogs logs={data?.logs ?? []} />
       </div>
