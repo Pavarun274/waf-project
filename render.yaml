@@ -21,6 +21,15 @@ services:
         value: "1"
       - key: TRUST_PROXY
         value: "1"
+      # Render sits behind Cloudflare, which puts the visitor's real IP in True-Client-IP and
+      # overwrites any value the visitor sends. Without it every visitor looks like Render's
+      # internal proxy (10.x.x.x) and the rate limit would be shared by everyone.
+      - key: CLIENT_IP_HEADER
+        value: true-client-ip
+      - key: RATE_LIMIT_MAX
+        value: "100"
+      - key: RATE_LIMIT_WINDOW_SEC
+        value: "60"
       - key: MAX_LOG_ROWS
         value: "5000"
       # Not used while DEMO_MODE=1 (the dashboard is public), but ready if you turn demo mode off.

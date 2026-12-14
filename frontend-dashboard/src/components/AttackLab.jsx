@@ -84,10 +84,16 @@ const AttackLab = ({ onSent }) => {
             <li key={r.id} className="flex items-center gap-3">
               <span
                 className={`shrink-0 w-24 text-center px-2 py-0.5 rounded text-xs font-medium ${
-                  r.failed ? 'bg-slate-600/30 text-slate-300' : r.blocked ? 'bg-red-500/15 text-red-400' : 'bg-emerald-500/15 text-emerald-400'
+                  r.failed
+                    ? 'bg-slate-600/30 text-slate-300'
+                    : r.rateLimited
+                      ? 'bg-sky-500/15 text-sky-400'
+                      : r.blocked
+                        ? 'bg-red-500/15 text-red-400'
+                        : 'bg-emerald-500/15 text-emerald-400'
                 }`}
               >
-                {r.failed ? 'No response' : r.blocked ? `${r.status} Blocked` : `${r.status} Allowed`}
+                {r.failed ? 'No response' : r.rateLimited ? `${r.status} Slow down` : r.blocked ? `${r.status} Blocked` : `${r.status} Allowed`}
               </span>
               <span className="text-slate-400 shrink-0">{r.label}</span>
               <span className="font-mono text-xs text-slate-300 truncate" title={r.payload}>{r.payload}</span>

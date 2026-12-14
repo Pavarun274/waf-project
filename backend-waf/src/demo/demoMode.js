@@ -36,6 +36,7 @@ const SAMPLE_ATTACKS = [
     ['XSS', 'xss-js-uri', 'query', 'javascript:alert(1)', '/api/test?next=javascript:alert(1)'],
     ['PATH_TRAVERSAL', 'path-traversal', 'query', '../../../../etc/passwd', '/api/test?file=../../../../etc/passwd'],
     ['PATH_TRAVERSAL', 'path-sensitive-file', 'path', '/etc/passwd', '/api/files/..%2f..%2fetc/passwd'],
+    ['RATE_LIMIT', 'rate-limit', 'rate', 'More than 100 requests in 60s', '/api/test'],
 ];
 const SAMPLE_IPS = ['203.0.113.7', '203.0.113.42', '198.51.100.23', '198.51.100.99', '192.0.2.15'];
 const SAMPLE_UA = 'Mozilla/5.0 (demo seed)';

@@ -29,12 +29,13 @@ export async function fetchDashboard(hours) {
   return { stats: stats.data, distribution: distribution.data, logs: logs.data };
 }
 
-// Sends a request to the WAF-protected test route. 403 means the WAF blocked it.
+// Sends a request to the WAF-protected test route.
+// 403 means the WAF blocked it; 429 means this IP sent too many requests (rate limit).
 export async function sendTestRequest(params) {
   const res = await axios.get(`${API_BASE_URL}/api/test`, {
     params,
     timeout: 10000,
     validateStatus: () => true,
   });
-  return { status: res.status, blocked: res.status === 403 };
+  return { status: res.status, blocked: res.status === 403 || res.status === 429, rateLimited: res.status === 429 };
 }

@@ -73,9 +73,11 @@ describe('demo mode', () => {
     });
 
     test('every seeded payload is really caught by the rule it is labelled with', async () => {
-        await seedDemoData({ count: 11 });
+        await seedDemoData({ count: 12 });
         const db = await getDB();
-        const rows = await db.all('SELECT rule_id, payload FROM waf_logs');
+        // Rate limit samples describe a flood, not a payload, so no detector rule applies.
+        const rows = await db.all(`SELECT rule_id, payload FROM waf_logs WHERE threat_type != 'RATE_LIMIT'`);
+        assert.equal(rows.length, 11);
         for (const row of rows) {
             assert.equal(inspectString(row.payload)?.ruleId, row.rule_id, row.payload);
         }
