@@ -1,6 +1,34 @@
-const sqlite3 = require('sqlite3');
-const { open } = require('sqlite');
 const path = require('path');
+// Node's built-in SQLite (Node 22.13+). No native npm module to compile, so it runs
+// on any host (the sqlite3 package's prebuilt binary needs a newer glibc than Render has).
+const { DatabaseSync } = require('node:sqlite');
+
+/** Small promise-based wrapper with the same API the rest of the code already uses. */
+class Database {
+    constructor(filename) {
+        this.db = new DatabaseSync(filename);
+    }
+
+    async exec(sql) {
+        this.db.exec(sql);
+    }
+
+    async run(sql, params = []) {
+        return this.db.prepare(sql).run(...params);
+    }
+
+    async get(sql, params = []) {
+        return this.db.prepare(sql).get(...params);
+    }
+
+    async all(sql, params = []) {
+        return this.db.prepare(sql).all(...params);
+    }
+
+    async close() {
+        this.db.close();
+    }
+}
 
 // DB_PATH can be ":memory:" (used by the tests) or a file path.
 const dbPath = process.env.DB_PATH || path.resolve(__dirname, '../../database.sqlite');
@@ -8,7 +36,7 @@ const dbPath = process.env.DB_PATH || path.resolve(__dirname, '../../database.sq
 let dbPromise = null;
 
 async function initDB() {
-    const db = await open({ filename: dbPath, driver: sqlite3.Database });
+    const db = new Database(dbPath);
 
     await db.exec(`
         CREATE TABLE IF NOT EXISTS system_stats (

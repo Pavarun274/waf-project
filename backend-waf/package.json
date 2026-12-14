@@ -4,8 +4,8 @@
   "description": "Express middleware WAF that blocks SQL injection, XSS and path traversal, with a stats API for the dashboard",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
   },
   "keywords": [],
@@ -15,14 +15,12 @@
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "express": "^5.2.1",
-    "sqlite": "^5.1.1",
-    "sqlite3": "^6.0.1"
+    "express": "^5.2.1"
   },
   "devDependencies": {
     "supertest": "^7.3.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }
