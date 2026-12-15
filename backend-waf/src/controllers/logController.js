@@ -5,6 +5,7 @@ const THREAT_META = {
     SQL_INJECTION: { label: 'SQL Injection', color: '#ef4444' },
     XSS: { label: 'XSS', color: '#f59e0b' },
     PATH_TRAVERSAL: { label: 'Path Traversal', color: '#a855f7' },
+    RATE_LIMIT: { label: 'Rate Limit', color: '#0ea5e9' },
 };
 
 const DEFAULT_WINDOW_HOURS = 24;

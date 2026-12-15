@@ -4,6 +4,8 @@ const express = require('express');
 const cors = require('cors');
 const wafMiddleware = require('./middlewares/wafMiddleware');
 const adminAuth = require('./middlewares/adminAuth');
+const { createRateLimiter } = require('./middlewares/rateLimit');
+const { clientIp } = require('./utils/clientIp');
 const { incrementTotalRequests, getStats, getThreatDistribution, getRecentLogs } = require('./controllers/logController');
 
 const DASHBOARD_PREFIX = '/api/dashboard';
@@ -35,7 +37,8 @@ function createApp() {
     const app = express();
 
     app.disable('x-powered-by');
-    // Behind Render/Railway/nginx, set TRUST_PROXY=1 so req.ip is the real client IP.
+    // Behind a reverse proxy, TRUST_PROXY is how many proxies to trust in X-Forwarded-For.
+    // On Render prefer CLIENT_IP_HEADER (see utils/clientIp.js): the hop count there is not fixed.
     if (process.env.TRUST_PROXY) {
         const value = process.env.TRUST_PROXY;
         app.set('trust proxy', /^\d+$/.test(value) ? Number(value) : value);
@@ -47,8 +50,7 @@ function createApp() {
     });
 
     app.use(cors(corsOptions()));
-    app.use(express.json({ limit: '100kb' }));
-    app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+    app.use(clientIp);
 
     // Count traffic to the protected app (dashboard polling is not counted).
     app.use((req, res, next) => {
@@ -57,6 +59,13 @@ function createApp() {
         }
         next();
     });
+
+    // Per-IP rate limit, before the body is parsed so a flood costs as little as possible.
+    // Dashboard polling and static files are skipped, so the dashboard never limits itself.
+    app.use(createRateLimiter({ skip: (req) => !isCountedRequest(req) }));
+
+    app.use(express.json({ limit: '100kb' }));
+    app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
     app.use(wafMiddleware);
 

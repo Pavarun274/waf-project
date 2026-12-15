@@ -2,7 +2,7 @@
 
 โปรเจกต์ส่วนตัว (personal project) ระบบ Web Application Firewall แบบ middleware สำหรับ **Node.js / Express** ที่ตรวจจับและบล็อกคำขอที่เป็นอันตราย พร้อม Dashboard แสดงสถิติแบบ real-time ด้วย **React**
 
-**🔗 Live demo:** _ใส่ลิงก์ Render ที่นี่หลัง deploy_ (แพลนฟรี ถ้าเว็บหลับอยู่ต้องรอโหลด ~1 นาที)
+**🔗 Live demo:** https://waf-dashboard-2fcx.onrender.com (แพลนฟรี ถ้าเว็บหลับอยู่ต้องรอโหลด ~1 นาที)
 
 ![Dashboard](docs/dashboard.png)
 
@@ -14,11 +14,13 @@
 - **Normalize ก่อนตรวจ** เพื่อกันการหลบเลี่ยง: URL decode หลายชั้น (double encoding), HTML entity decode, ตัด SQL comment (`SEL/**/ECT`), ตัด whitespace (`java\tscript:`), ไม่สนตัวพิมพ์เล็กใหญ่
 - **ตรวจทุกแหล่งข้อมูล**: path, query string, body (JSON / form), ชื่อ key ของ object และ header ที่มักถูกใช้โจมตี (`User-Agent`, `Referer`, `X-Forwarded-For`, `Cookie`)
 - **ลด false positive**: rule ต้องเจอรูปแบบ SQL ที่ครบ ไม่ใช่แค่คำเดียว ข้อความปกติอย่าง "Please select your size", "update my profile", "081--234" จึงผ่านได้
+- **Rate limiting ต่อ IP**: ค่าเริ่มต้น 100 คำขอต่อนาที เกินแล้วตอบ `429 Too Many Requests` พร้อม header `Retry-After` และ `RateLimit-*` บันทึกเป็นประเภท `RATE_LIMIT` บน dashboard (ครั้งเดียวต่อ IP ต่อรอบเวลา กัน log ท่วม) ไม่นับการโหลด dashboard, ไฟล์ static และ health check
+- **หา IP จริงของผู้ใช้หลัง proxy ได้ถูกต้อง**: อ่านจาก header ที่ proxy ตั้งเอง (`CLIENT_IP_HEADER`) ซึ่งผู้ใช้ปลอมไม่ได้ ไม่เชื่อ `X-Forwarded-For` ที่ผู้ใช้ใส่มาเอง
 - **แจ้งเตือนผ่าน LINE Messaging API** (push message) พร้อม cooldown กันข้อความท่วมเวลาโดนยิงรัว ๆ
 - **บันทึก log ลง SQLite** (ประเภท, rule, แหล่งที่เจอ, IP, payload)
 - **Dashboard API ป้องกันด้วย token** (`ADMIN_API_TOKEN`) และจำกัด CORS ตาม origin ที่กำหนด
 - **Dashboard**: จำนวนคำขอทั้งหมด, จำนวนที่บล็อก, สัดส่วนการโจมตีใน 24 ชั่วโมงล่าสุด, insight ที่คำนวณจากข้อมูลจริง และตารางคำขอที่ถูกบล็อกล่าสุด
-- **มีเทสต์อัตโนมัติ** (89 เคส) และ CI บน GitHub Actions
+- **มีเทสต์อัตโนมัติ** (103 เคส) และ CI บน GitHub Actions
 
 ## 📁 โครงสร้างโปรเจกต์
 ```
@@ -28,7 +30,9 @@ backend-waf/
   src/waf/rules.js             rule ตรวจจับทั้งหมด
   src/waf/detector.js          normalize input + รัน rule
   src/middlewares/wafMiddleware.js   middleware ที่บล็อกคำขอ
+  src/middlewares/rateLimit.js       จำกัดจำนวนคำขอต่อ IP
   src/middlewares/adminAuth.js       ตรวจ token ของ dashboard API
+  src/utils/clientIp.js              หา IP จริงของผู้ใช้ (หลัง proxy)
   src/controllers/logController.js   บันทึก log และ API สถิติ
   src/services/lineService.js        ส่งแจ้งเตือน LINE
   test/                        เทสต์ (node:test + supertest)
@@ -67,7 +71,10 @@ cd frontend-dashboard && npm run lint && npm run build
 | `PORT` | พอร์ตของ server (ค่าเริ่มต้น 5000) |
 | `ADMIN_API_TOKEN` | token สำหรับเรียก `/api/dashboard/*` ถ้าไม่ตั้ง API จะเปิดให้ทุกคน (ใช้แค่ตอน dev) |
 | `CORS_ORIGINS` | origin ที่อนุญาต คั่นด้วย comma (ค่าเริ่มต้น `http://localhost:5173`) |
-| `TRUST_PROXY` | ตั้งเป็น `1` เมื่อรันหลัง reverse proxy (Render, Railway, nginx) เพื่อให้ได้ IP จริงของผู้ใช้ |
+| `TRUST_PROXY` | จำนวน proxy ที่เชื่อใน `X-Forwarded-For` (เช่น `1` เมื่อมี nginx ตัวเดียวข้างหน้า) |
+| `CLIENT_IP_HEADER` | header ที่ proxy ตั้ง IP จริงของผู้ใช้ไว้ และผู้ใช้ปลอมไม่ได้ (บน Render ใช้ `true-client-ip`) ห้ามตั้งถ้าแอปไม่ได้อยู่หลัง proxy แบบนั้น |
+| `RATE_LIMIT_MAX` | จำนวนคำขอสูงสุดต่อ IP ต่อรอบ (ค่าเริ่มต้น 100, `0` = ปิด) |
+| `RATE_LIMIT_WINDOW_SEC` | ความยาวรอบเวลาเป็นวินาที (ค่าเริ่มต้น 60) |
 | `LINE_CHANNEL_ACCESS_TOKEN` | Channel access token ของ LINE Messaging API |
 | `LINE_TO` | User ID หรือ Group ID ที่จะรับแจ้งเตือน |
 | `LINE_ALERT_COOLDOWN_SEC` | เวลาขั้นต่ำระหว่างแจ้งเตือนซ้ำของ IP + ประเภทเดียวกัน (ค่าเริ่มต้น 60) |
@@ -91,6 +98,7 @@ curl "http://localhost:5000/api/test?q=1'%20OR%20'a'='a"                  # 403 
 curl "http://localhost:5000/api/test?q=%3Cimg%20src=x%20onerror=alert(1)%3E"  # 403 XSS
 curl -X POST localhost:5000/api/test -H "Content-Type: application/json" -d '{"name":"<svg/onload=alert(1)>"}'  # 403 XSS
 curl -A "' UNION SELECT password FROM users--" localhost:5000/api/status  # 403 (ใน header)
+for i in $(seq 1 105); do curl -s -o /dev/null -w "%{http_code} " localhost:5000/api/status; done  # คำขอที่ 101 ขึ้นไปได้ 429
 ```
 
 ## 🔌 API
@@ -107,7 +115,9 @@ curl -A "' UNION SELECT password FROM users--" localhost:5000/api/status  # 403 
 WAF แบบ rule/regex เป็นการป้องกันแบบ blacklist ซึ่งต้องแลกกันระหว่าง false positive กับการหลบเลี่ยงเสมอ จึงควรใช้เป็น **ชั้นป้องกันเสริม** ไม่ใช่ตัวป้องกันหลัก การป้องกันจริงในแอปยังต้องใช้ parameterized query, output encoding และ Content Security Policy
 - ยังมี payload ที่หลบได้ เช่น `1 or true` หรือ SQL ที่ไม่มีเครื่องหมาย quote/comment อย่าง `SELECT name FROM users` (ตั้งใจปล่อยผ่านเพื่อไม่ให้บล็อกข้อความปกติมากเกินไป)
 - ข้อความปกติบางแบบอาจโดนบล็อกได้ เช่นประโยคที่มีรูป `... or 5 > 3`
-- ยังไม่มี rate limiting และยังไม่รองรับ body แบบ multipart (อัปโหลดไฟล์)
+- **Rate limiting ไม่ใช่การป้องกัน DDoS** มันช่วยกับ brute-force หรือสคริปต์ที่ยิงจาก IP เดียว แต่ DDoS จริงมาจากหลายพัน IP และทำให้เครือข่ายเต็มก่อนคำขอจะถึง Node ต้องใช้บริการที่ขอบเครือข่ายอย่าง Cloudflare ช่วย
+- ตัวนับ rate limit เก็บในหน่วยความจำของ process เดียว ถ้ารันหลาย instance ต้องย้ายไปเก็บที่ร่วมกันอย่าง Redis และรีเซ็ตทุกครั้งที่ server รีสตาร์ท
+- ยังไม่รองรับ body แบบ multipart (อัปโหลดไฟล์)
 - นับสถิติด้วย SQLite ไฟล์เดียว เหมาะกับ instance เดียว ไม่ได้ออกแบบสำหรับหลาย instance
 - ถ้าต้องการระดับ production ควรดู [OWASP Core Rule Set](https://coreruleset.org/) ที่ใช้กับ ModSecurity / Coraza
 

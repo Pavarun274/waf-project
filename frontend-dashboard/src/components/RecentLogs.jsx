@@ -2,6 +2,7 @@ const TYPE_STYLES = {
   SQL_INJECTION: 'bg-red-500/15 text-red-400',
   XSS: 'bg-amber-500/15 text-amber-400',
   PATH_TRAVERSAL: 'bg-purple-500/15 text-purple-400',
+  RATE_LIMIT: 'bg-sky-500/15 text-sky-400',
 };
 
 const formatTime = (iso) => new Date(iso).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'medium' });

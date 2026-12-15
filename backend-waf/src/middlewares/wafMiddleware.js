@@ -30,7 +30,7 @@ function wafMiddleware(req, res, next) {
     if (!threat) return next();
 
     const threatData = {
-        ip_address: req.ip || req.socket?.remoteAddress || 'unknown',
+        ip_address: req.clientIp || req.ip || req.socket?.remoteAddress || 'unknown',
         threat_type: threat.type,
         rule_id: threat.ruleId,
         source: threat.source,
