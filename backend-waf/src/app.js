@@ -3,6 +3,7 @@ const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const wafMiddleware = require('./middlewares/wafMiddleware');
+const multipartBody = require('./middlewares/multipartBody');
 const adminAuth = require('./middlewares/adminAuth');
 const { createRateLimiter } = require('./middlewares/rateLimit');
 const { clientIp } = require('./utils/clientIp');
@@ -66,6 +67,8 @@ function createApp() {
 
     app.use(express.json({ limit: '100kb' }));
     app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+    // Form uploads: parsed here so the WAF scans their fields too.
+    app.use(multipartBody);
 
     app.use(wafMiddleware);
 

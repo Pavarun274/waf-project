@@ -11,6 +11,8 @@ function findThreat(req) {
         ['path', () => inspectString(req.path)],
         ['query', () => inspectValue(req.query)],
         ['body', () => inspectValue(req.body)],
+        // Multipart uploads: field names and filenames (see multipartBody.js)
+        ['files', () => inspectValue((req.files || []).map((f) => [f.fieldname, f.filename]))],
         ...INSPECTED_HEADERS.map((h) => [`header:${h}`, () => inspectString(req.get(h))]),
     ];
     for (const [source, check] of sources) {
@@ -21,7 +23,8 @@ function findThreat(req) {
 }
 
 /**
- * Global WAF middleware. Inspects the path, query string, body and selected headers.
+ * Global WAF middleware. Inspects the path, query string, body (JSON, urlencoded or
+ * multipart form fields), uploaded filenames and selected headers.
  * Note: route params (req.params) are not populated yet at this stage, so the
  * raw path is inspected instead.
  */

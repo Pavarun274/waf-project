@@ -8,11 +8,11 @@
 
 ## ✨ ความสามารถ
 - **ตรวจจับการโจมตี 3 ประเภท** ด้วยชุด rule ที่แยกเป็นข้อ ๆ (`backend-waf/src/waf/rules.js`) แต่ละ rule มี id ที่บันทึกลง log
-  - 💉 **SQL Injection**: `UNION SELECT`, tautology (`' OR 'a'='a`, `OR 1=1`), comment truncation (`admin'--`), stacked query (`; DROP TABLE`), time-based (`SLEEP(5)`), การสำรวจ schema
+  - 💉 **SQL Injection**: `UNION SELECT`, tautology (`' OR 'a'='a`, `OR 1=1`, `1 OR TRUE`), comment truncation (`admin'--`), stacked query (`; DROP TABLE`), time-based (`SLEEP(5)`), การสำรวจ schema
   - 🐛 **XSS**: `<script>`, event handler (`onerror=`, `onload=`), `javascript:` URI, `data:text/html`, แท็กอันตราย (`iframe`, `object`, `embed`)
   - 📂 **Path Traversal**: `../`, `/etc/passwd`
 - **Normalize ก่อนตรวจ** เพื่อกันการหลบเลี่ยง: URL decode หลายชั้น (double encoding), HTML entity decode, ตัด SQL comment (`SEL/**/ECT`), ตัด whitespace (`java\tscript:`), ไม่สนตัวพิมพ์เล็กใหญ่
-- **ตรวจทุกแหล่งข้อมูล**: path, query string, body (JSON / form), ชื่อ key ของ object และ header ที่มักถูกใช้โจมตี (`User-Agent`, `Referer`, `X-Forwarded-For`, `Cookie`)
+- **ตรวจทุกแหล่งข้อมูล**: path, query string, body (JSON / form / multipart), ชื่อ field และชื่อไฟล์ที่อัปโหลด, ชื่อ key ของ object และ header ที่มักถูกใช้โจมตี (`User-Agent`, `Referer`, `X-Forwarded-For`, `Cookie`)
 - **ลด false positive**: rule ต้องเจอรูปแบบ SQL ที่ครบ ไม่ใช่แค่คำเดียว ข้อความปกติอย่าง "Please select your size", "update my profile", "081--234" จึงผ่านได้
 - **Rate limiting ต่อ IP**: ค่าเริ่มต้น 100 คำขอต่อนาที เกินแล้วตอบ `429 Too Many Requests` พร้อม header `Retry-After` และ `RateLimit-*` บันทึกเป็นประเภท `RATE_LIMIT` บน dashboard (ครั้งเดียวต่อ IP ต่อรอบเวลา กัน log ท่วม) ไม่นับการโหลด dashboard, ไฟล์ static และ health check
 - **หา IP จริงของผู้ใช้หลัง proxy ได้ถูกต้อง**: อ่านจาก header ที่ proxy ตั้งเอง (`CLIENT_IP_HEADER`) ซึ่งผู้ใช้ปลอมไม่ได้ ไม่เชื่อ `X-Forwarded-For` ที่ผู้ใช้ใส่มาเอง
@@ -98,6 +98,7 @@ curl "http://localhost:5000/api/test?q=1'%20OR%20'a'='a"                  # 403 
 curl "http://localhost:5000/api/test?q=%3Cimg%20src=x%20onerror=alert(1)%3E"  # 403 XSS
 curl -X POST localhost:5000/api/test -H "Content-Type: application/json" -d '{"name":"<svg/onload=alert(1)>"}'  # 403 XSS
 curl -A "' UNION SELECT password FROM users--" localhost:5000/api/status  # 403 (ใน header)
+curl -F "id=1 or true" localhost:5000/api/test                            # 403 (ใน multipart form)
 for i in $(seq 1 105); do curl -s -o /dev/null -w "%{http_code} " localhost:5000/api/status; done  # คำขอที่ 101 ขึ้นไปได้ 429
 ```
 
@@ -113,11 +114,12 @@ for i in $(seq 1 105); do curl -s -o /dev/null -w "%{http_code} " localhost:5000
 
 ## ⚠️ ข้อจำกัดที่รู้อยู่
 WAF แบบ rule/regex เป็นการป้องกันแบบ blacklist ซึ่งต้องแลกกันระหว่าง false positive กับการหลบเลี่ยงเสมอ จึงควรใช้เป็น **ชั้นป้องกันเสริม** ไม่ใช่ตัวป้องกันหลัก การป้องกันจริงในแอปยังต้องใช้ parameterized query, output encoding และ Content Security Policy
-- ยังมี payload ที่หลบได้ เช่น `1 or true` หรือ SQL ที่ไม่มีเครื่องหมาย quote/comment อย่าง `SELECT name FROM users` (ตั้งใจปล่อยผ่านเพื่อไม่ให้บล็อกข้อความปกติมากเกินไป)
+- ยังมี payload ที่หลบได้ เช่น SQL ที่ไม่มีเครื่องหมาย quote/comment อย่าง `SELECT name FROM users` (ตั้งใจปล่อยผ่านเพื่อไม่ให้บล็อกข้อความปกติมากเกินไป)
 - ข้อความปกติบางแบบอาจโดนบล็อกได้ เช่นประโยคที่มีรูป `... or 5 > 3`
 - **Rate limiting ไม่ใช่การป้องกัน DDoS** มันช่วยกับ brute-force หรือสคริปต์ที่ยิงจาก IP เดียว แต่ DDoS จริงมาจากหลายพัน IP และทำให้เครือข่ายเต็มก่อนคำขอจะถึง Node ต้องใช้บริการที่ขอบเครือข่ายอย่าง Cloudflare ช่วย
 - ตัวนับ rate limit เก็บในหน่วยความจำของ process เดียว ถ้ารันหลาย instance ต้องย้ายไปเก็บที่ร่วมกันอย่าง Redis และรีเซ็ตทุกครั้งที่ server รีสตาร์ท
-- ยังไม่รองรับ body แบบ multipart (อัปโหลดไฟล์)
+- body แบบ multipart: ตรวจ field ข้อความ ชื่อ field และชื่อไฟล์ แต่ไม่ตรวจเนื้อหาในไฟล์ (ไฟล์ส่วนใหญ่เป็น binary และเอกสารปกติก็มีคำอย่าง `select` ได้) ไฟล์ที่อัปโหลดถูกอ่านทิ้ง route ปลายทางได้แค่ข้อมูลไฟล์ใน `req.files` ถ้าจะรับไฟล์จริงต้องเก็บไฟล์ใน `multipartBody.js` แทน
+- body ที่เกินขนาด (field ละ 100 KB, ไฟล์ละ 5 MB) หรือรูปแบบเสียจะถูกปฏิเสธ (413 / 400) ไม่ปล่อยผ่านโดยตรวจแค่บางส่วน
 - นับสถิติด้วย SQLite ไฟล์เดียว เหมาะกับ instance เดียว ไม่ได้ออกแบบสำหรับหลาย instance
 - ถ้าต้องการระดับ production ควรดู [OWASP Core Rule Set](https://coreruleset.org/) ที่ใช้กับ ModSecurity / Coraza
 

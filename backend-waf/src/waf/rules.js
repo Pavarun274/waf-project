@@ -14,6 +14,10 @@ const rules = [
     { id: 'sqli-select-star', type: SQL_INJECTION, pattern: /\bselect\s*\*\s*from\b/ },
     { id: 'sqli-select-from-clause', type: SQL_INJECTION, pattern: /\bselect\b[^;]{1,100}?\bfrom\s+[\w.`"[\]]+\s*(?:;|--|#|\bwhere\b|\blimit\b|\border\s+by\b|\bjoin\b|\bunion\b)/ },
     { id: 'sqli-quote-tautology', type: SQL_INJECTION, pattern: /['"`)]\s*(?:or|and|\|\||&&)\s*[('"`]?[\w-]*['"`]?\s*(?:=|<|>|!=|<>|\blike\b|\bis\b)/ },
+    // 1 or true  /  ' or true--  /  1 || not false  (boolean literal instead of a comparison).
+    // Needs a digit, quote or ")" before the operator and the end of the value, a comment or more SQL
+    // after the literal, so ordinary text like "true or false question" is not matched.
+    { id: 'sqli-boolean-tautology', type: SQL_INJECTION, pattern: /[\d'"`)]\s*(?:\b(?:or|and|xor)\b|\|\||&&)\s*(?:not\s+)?\(?\s*(?:true|false)\s*\)?\s*(?:$|--|#|;|\/\*|=|\b(?:and|or|limit|order|group|union)\b)/ },
     { id: 'sqli-numeric-tautology', type: SQL_INJECTION, pattern: /\b(?:or|and)\s+\(?\d+\s*(?:=|<=|>=|<>|!=|<|>)\s*\d+/ },
     // admin'--  /  1'#  (comment used to cut off the rest of the query)
     { id: 'sqli-quote-comment', type: SQL_INJECTION, pattern: /['"`]\s*(?:--|#)[\s-]*$|['"`]\s*\/\*/ },
