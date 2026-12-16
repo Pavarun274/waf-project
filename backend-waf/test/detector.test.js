@@ -25,6 +25,17 @@ const attacks = {
         "UPDATE users SET role='admin'",
         '%27%20OR%20%271%27%3D%271', // URL-encoded
         '%2527%2520OR%25201%253D1', // double URL-encoded
+        // boolean literal tautologies
+        '1 or true',
+        'id=1 OR TRUE',
+        "' or true--",
+        "admin' OR TRUE#",
+        '1) or (true)--',
+        '1||true',
+        '1 AND NOT FALSE',
+        '1/**/or/**/true',
+        '1%20OR%20TRUE',
+        '1 or true=true',
     ],
     XSS: [
         '<script>alert(1)</script>',
@@ -67,6 +78,11 @@ const benign = [
     'Order #1234',
     'https://example.com/path?x=1',
     'I scored 5 or more',
+    'true or false question',
+    'Is it true or false?',
+    'Answer true or false',
+    'Choose 2 or 3 apples',
+    '1 or true friends',
 ];
 
 describe('detector: attacks are detected', () => {
@@ -118,7 +134,7 @@ describe('detector: nested data', () => {
 
 describe('detector: performance (ReDoS safety)', () => {
     test('large inputs are scanned quickly', () => {
-        const inputs = ['a'.repeat(100_000), `<a${' x'.repeat(50_000)}`, `select ${'a '.repeat(50_000)}`, `'${' '.repeat(100_000)}`];
+        const inputs = ['a'.repeat(100_000), `1${' or'.repeat(30_000)}`, `<a${' x'.repeat(50_000)}`, `select ${'a '.repeat(50_000)}`, `'${' '.repeat(100_000)}`];
         for (const input of inputs) {
             const start = process.hrtime.bigint();
             inspectString(input);
