@@ -3,6 +3,9 @@
 ผลลัพธ์: ได้ลิงก์แบบ `https://waf-dashboard-xxxx.onrender.com` เอาไปใส่ CV ได้เลย
 ทั้ง WAF และหน้า dashboard อยู่ในเว็บเดียวกัน คนที่เปิดลิงก์จะเห็น dashboard ทันที (ไม่ต้องใส่ token) และกดปุ่ม **Try an attack** เพื่อลองยิงการโจมตีให้ WAF บล็อกได้
 
+> **ทางลัด:** กดปุ่ม **Deploy to Render** ใน README ของ repo จะข้ามขั้นที่ 2 ข้อ 1–3 ไปเลย (Render เปิดหน้า Blueprint ของ repo นี้ให้เอง)
+> ปุ่มนี้ใช้ได้กับคนอื่นเมื่อ repo เป็น **public** เท่านั้น แต่ละคนที่กดจะได้เว็บของตัวเองในบัญชี Render ของเขา ไม่กระทบเว็บของเรา
+
 ## 1. สมัคร Render (ประมาณ 3 นาที)
 1. ไปที่ https://render.com กด **Get Started**
 2. เลือก **GitHub** เพื่อสมัครด้วยบัญชี GitHub (Pavarun274)

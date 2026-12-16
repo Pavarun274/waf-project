@@ -4,10 +4,35 @@
 
 **🔗 Live demo:** https://waf-dashboard-2fcx.onrender.com (แพลนฟรี ถ้าเว็บหลับอยู่ต้องรอโหลด ~1 นาที)
 
+## 📦 เอาไปใช้กับโปรเจกต์ของคุณ
+มี 2 แบบ เลือกตามที่ต้องการ
+
+**แบบที่ 1: ใส่ WAF ในแอป Express ที่มีอยู่แล้ว** (npm package [`simple-express-waf`](packages/simple-express-waf))
+```bash
+npm install simple-express-waf
+```
+```js
+const express = require('express');
+const waf = require('simple-express-waf');
+
+const app = express();
+app.use(waf()); // วางก่อน route ทั้งหมด แค่นี้ก็กัน SQLi / XSS / Path Traversal และจำกัด 100 คำขอต่อนาทีต่อ IP
+
+// แจ้งเตือน LINE, บันทึก log เอง, โหมดทดลองที่ไม่บล็อก ฯลฯ:
+// app.use(waf({ line: { channelAccessToken, to }, onBlock: (event) => {...}, mode: 'monitor' }))
+```
+ตัวเลือกทั้งหมดอยู่ใน [README ของ package](packages/simple-express-waf/README.md)
+
+**แบบที่ 2: deploy ทั้งระบบพร้อม dashboard ในคลิกเดียว** (ฟรีบน Render)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Pavarun274/waf-project)
+
+กดปุ่ม → ล็อกอิน Render ด้วย GitHub → กด **Apply** (ช่อง LINE เว้นว่างได้) รอ build ~5 นาทีก็ได้เว็บเดโมของตัวเอง รายละเอียดอยู่ที่ [docs/DEPLOY.th.md](docs/DEPLOY.th.md)
+
 ![Dashboard](docs/dashboard.png)
 
 ## ✨ ความสามารถ
-- **ตรวจจับการโจมตี 3 ประเภท** ด้วยชุด rule ที่แยกเป็นข้อ ๆ (`backend-waf/src/waf/rules.js`) แต่ละ rule มี id ที่บันทึกลง log
+- **ตรวจจับการโจมตี 3 ประเภท** ด้วยชุด rule ที่แยกเป็นข้อ ๆ (`packages/simple-express-waf/lib/rules.js`) แต่ละ rule มี id ที่บันทึกลง log
   - 💉 **SQL Injection**: `UNION SELECT`, tautology (`' OR 'a'='a`, `OR 1=1`, `1 OR TRUE`), comment truncation (`admin'--`), stacked query (`; DROP TABLE`), time-based (`SLEEP(5)`), การสำรวจ schema
   - 🐛 **XSS**: `<script>`, event handler (`onerror=`, `onload=`), `javascript:` URI, `data:text/html`, แท็กอันตราย (`iframe`, `object`, `embed`)
   - 📂 **Path Traversal**: `../`, `/etc/passwd`
@@ -20,16 +45,19 @@
 - **บันทึก log ลง SQLite** (ประเภท, rule, แหล่งที่เจอ, IP, payload)
 - **Dashboard API ป้องกันด้วย token** (`ADMIN_API_TOKEN`) และจำกัด CORS ตาม origin ที่กำหนด
 - **Dashboard**: จำนวนคำขอทั้งหมด, จำนวนที่บล็อก, สัดส่วนการโจมตีใน 24 ชั่วโมงล่าสุด, insight ที่คำนวณจากข้อมูลจริง และตารางคำขอที่ถูกบล็อกล่าสุด
-- **มีเทสต์อัตโนมัติ** (103 เคส) และ CI บน GitHub Actions
+- **มีเทสต์อัตโนมัติ** (backend 131 เคส + package 36 เคส) และ CI บน GitHub Actions
 
 ## 📁 โครงสร้างโปรเจกต์
 ```
-backend-waf/
+packages/simple-express-waf/   npm package: ตัว WAF ที่คนอื่นติดตั้งไปใช้ได้ (rule, detector, rate limit, LINE)
+  lib/rules.js                 rule ตรวจจับทั้งหมด
+  lib/detector.js              normalize input + รัน rule
+  lib/waf.js                   middleware waf({...}) ที่รวมทุกอย่าง
+  test/                        เทสต์ของ package
+backend-waf/                   server เดโม + dashboard API (ใช้ package ข้างบน แล้วเพิ่ม SQLite log)
   server.js                    จุดเริ่มต้น (โหลด .env, เปิด DB, listen)
   src/app.js                   สร้าง Express app (แยกไว้เพื่อให้เทสต์ได้)
-  src/waf/rules.js             rule ตรวจจับทั้งหมด
-  src/waf/detector.js          normalize input + รัน rule
-  src/middlewares/wafMiddleware.js   middleware ที่บล็อกคำขอ
+  src/middlewares/wafMiddleware.js   ใช้ waf() จาก package + บันทึกลง SQLite + ส่ง LINE
   src/middlewares/rateLimit.js       จำกัดจำนวนคำขอต่อ IP
   src/middlewares/adminAuth.js       ตรวจ token ของ dashboard API
   src/utils/clientIp.js              หา IP จริงของผู้ใช้ (หลัง proxy)
@@ -49,6 +77,7 @@ npm install
 cp .env.example .env   # แล้วแก้ค่าใน .env
 npm start              # หรือ npm run dev เพื่อ auto-reload
 ```
+> backend ติดตั้ง `packages/simple-express-waf` เป็นสำเนา (ตั้ง `install-links=true` ใน `backend-waf/.npmrc` เพื่อให้ deploy บน Render ได้) ถ้าแก้โค้ดใน package แล้ว ให้รัน `npm install` ใน `backend-waf` อีกครั้งเพื่อให้ backend เห็นโค้ดใหม่
 
 ### 2. Frontend
 ```bash
@@ -61,6 +90,7 @@ npm run dev
 
 ### 3. รันเทสต์
 ```bash
+cd packages/simple-express-waf && npm install && npm test
 cd backend-waf && npm test
 cd frontend-dashboard && npm run lint && npm run build
 ```
@@ -118,13 +148,13 @@ WAF แบบ rule/regex เป็นการป้องกันแบบ bla
 - ข้อความปกติบางแบบอาจโดนบล็อกได้ เช่นประโยคที่มีรูป `... or 5 > 3`
 - **Rate limiting ไม่ใช่การป้องกัน DDoS** มันช่วยกับ brute-force หรือสคริปต์ที่ยิงจาก IP เดียว แต่ DDoS จริงมาจากหลายพัน IP และทำให้เครือข่ายเต็มก่อนคำขอจะถึง Node ต้องใช้บริการที่ขอบเครือข่ายอย่าง Cloudflare ช่วย
 - ตัวนับ rate limit เก็บในหน่วยความจำของ process เดียว ถ้ารันหลาย instance ต้องย้ายไปเก็บที่ร่วมกันอย่าง Redis และรีเซ็ตทุกครั้งที่ server รีสตาร์ท
-- body แบบ multipart: ตรวจ field ข้อความ ชื่อ field และชื่อไฟล์ แต่ไม่ตรวจเนื้อหาในไฟล์ (ไฟล์ส่วนใหญ่เป็น binary และเอกสารปกติก็มีคำอย่าง `select` ได้) ไฟล์ที่อัปโหลดถูกอ่านทิ้ง route ปลายทางได้แค่ข้อมูลไฟล์ใน `req.files` ถ้าจะรับไฟล์จริงต้องเก็บไฟล์ใน `multipartBody.js` แทน
+- body แบบ multipart: ตรวจ field ข้อความ ชื่อ field และชื่อไฟล์ แต่ไม่ตรวจเนื้อหาในไฟล์ (ไฟล์ส่วนใหญ่เป็น binary และเอกสารปกติก็มีคำอย่าง `select` ได้) ไฟล์ที่อัปโหลดถูกอ่านทิ้ง route ปลายทางได้แค่ข้อมูลไฟล์ใน `req.files` ถ้าจะรับไฟล์จริง (เช่นใช้ multer) ให้ตั้ง `multipart: false` ใน package
 - body ที่เกินขนาด (field ละ 100 KB, ไฟล์ละ 5 MB) หรือรูปแบบเสียจะถูกปฏิเสธ (413 / 400) ไม่ปล่อยผ่านโดยตรวจแค่บางส่วน
 - นับสถิติด้วย SQLite ไฟล์เดียว เหมาะกับ instance เดียว ไม่ได้ออกแบบสำหรับหลาย instance
 - ถ้าต้องการระดับ production ควรดู [OWASP Core Rule Set](https://coreruleset.org/) ที่ใช้กับ ModSecurity / Coraza
 
 ## ☁️ Deploy (ฟรีบน Render)
-ไฟล์ `render.yaml` deploy ทั้ง WAF และ dashboard เป็น web service เดียว (backend เสิร์ฟไฟล์ที่ build จาก `frontend-dashboard/dist`) ไม่ต้องตั้ง CORS
+กดปุ่ม **Deploy to Render** ด้านบน หรือใช้ไฟล์ `render.yaml` ผ่าน New → Blueprint ซึ่ง deploy ทั้ง WAF และ dashboard เป็น web service เดียว (backend เสิร์ฟไฟล์ที่ build จาก `frontend-dashboard/dist`) ไม่ต้องตั้ง CORS
 คู่มือทีละขั้น (ภาษาไทย รวมการขอ LINE token): [docs/DEPLOY.th.md](docs/DEPLOY.th.md)
 
 **โหมดเดโมสาธารณะ** (`DEMO_MODE=1`, เปิดไว้ใน `render.yaml`)
