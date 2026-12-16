@@ -6,6 +6,24 @@ on:
   pull_request:
 
 jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [18, 20, 22]
+    defaults:
+      run:
+        working-directory: packages/simple-express-waf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm install --no-package-lock
+      - run: npm test
+      # What `npm publish` would upload
+      - run: npm pack --dry-run
+
   backend:
     runs-on: ubuntu-latest
     defaults:
